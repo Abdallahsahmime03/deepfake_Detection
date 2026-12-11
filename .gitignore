@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Données (trop volumineuses : voir le README pour les télécharger)
+dataset/real/
+dataset/fake/
+dataset/*.zip
+
+# Modèles : seul le modèle final (CNN v2) est versionné
+models/trained_model/*.keras
+!models/trained_model/cnn.keras
+
+# Outils de l'éditeur
+.github/modernize/
+.vscode/
+.idea/
+
+# Divers
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

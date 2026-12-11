@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepfakeScan – Détection de deepfakes</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+<style>
+  main { max-width:1180px; margin:0 auto; padding:34px 28px 60px; }
+
+  /* hero */
+  .hero { display:grid; grid-template-columns:1.05fr 1fr; gap:34px; align-items:center; margin-bottom:26px; }
+  @media (max-width:900px) { .hero { grid-template-columns:1fr; } }
+  .hero h1 { font-size:44px; line-height:1.08; margin:12px 0 14px; font-weight:750; }
+  .hero p.lead { color:var(--ink2); font-size:16px; line-height:1.6; margin:0 0 22px; max-width:520px; }
+  .steps { display:flex; gap:10px; flex-wrap:wrap; }
+  .step { display:flex; gap:10px; align-items:center; padding:10px 14px; border:1px solid var(--ring);
+          border-radius:12px; background:rgba(255,255,255,.025); font-size:13px; color:var(--ink2); }
+  .step b { display:grid; place-items:center; width:24px; height:24px; border-radius:7px; font-family:var(--mono);
+            font-size:12px; color:#06111d; background:var(--grad); }
+
+  /* upload */
+  .upload { padding:22px; }
+  .drop { position:relative; display:grid; place-items:center; text-align:center; min-height:270px; cursor:pointer;
+          border:1.5px dashed var(--ring-hi); border-radius:14px; background:rgba(34,211,238,.03);
+          overflow:hidden; transition:.2s; }
+  .drop:hover, .drop.over { border-color:var(--cyan); background:rgba(34,211,238,.07); box-shadow:0 0 30px rgba(34,211,238,.15) inset; }
+  .drop input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .drop .ph svg { width:46px; height:46px; color:var(--cyan); filter:drop-shadow(0 0 10px rgba(34,211,238,.5)); }
+  .drop .ph h3 { margin:12px 0 4px; font-size:16px; }
+  .drop .ph p { margin:0; color:var(--ink2); font-size:13px; }
+  .drop img.preview { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#03060c; display:none; }
+  .drop.has img.preview { display:block; }
+  .drop.has .ph { visibility:hidden; }
+  .scan { position:absolute; inset:0; display:none; pointer-events:none; }
+  .scanning .scan { display:block; }
+  .scan::before { content:""; position:absolute; left:0; right:0; height:3px; top:0;
+                  background:linear-gradient(90deg, transparent, var(--cyan), transparent);
+                  box-shadow:0 0 22px 6px rgba(34,211,238,.55); animation:sweep 1.4s ease-in-out infinite alternate; }
+  .scan::after { content:"ANALYSE EN COURS…"; position:absolute; left:50%; bottom:14px; transform:translateX(-50%);
+                 font-family:var(--mono); font-size:12px; letter-spacing:2px; color:var(--cyan);
+                 background:rgba(6,10,19,.75); padding:5px 12px; border-radius:6px; border:1px solid var(--ring-hi); }
+  @keyframes sweep { from { top:0; } to { top:calc(100% - 3px); } }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:16px; flex-wrap:wrap; }
+  label.chk { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--ink2); cursor:pointer; }
+  label.chk input { accent-color:var(--cyan); width:16px; height:16px; }
+  .go { padding:12px 26px; font-size:15px; }
+  .hint { margin:12px 0 0; font-size:12px; color:var(--ink3); }
+
+  /* error */
+  .error { display:flex; gap:12px; align-items:center; padding:16px 20px; margin-bottom:22px;
+           border-color:rgba(235,98,99,.45); background:rgba(235,98,99,.08); color:#ffc9c9; }
+  .error svg { flex-shrink:0; width:22px; height:22px; color:var(--fake); }
+
+  /* results */
+  .results { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.4fr); gap:22px; align-items:start; }
+  @media (max-width:980px) { .results { grid-template-columns:1fr; } }
+  .results .panel { padding:20px; }
+  .results h3 { margin:0 0 14px; font-size:15px; display:flex; align-items:center; gap:10px; }
+  img.full { width:100%; border-radius:10px; border:1px solid var(--ring); display:block; }
+  .facecard { display:grid; grid-template-columns:200px 170px 1fr; gap:22px; align-items:center;
+              padding:18px 0; border-top:1px solid var(--ring); }
+  .facecard:first-of-type { border-top:0; padding-top:0; }
+  @media (max-width:760px) { .facecard { grid-template-columns:1fr; justify-items:center; } }
+  .stack { position:relative; width:200px; height:200px; border-radius:12px; overflow:hidden; border:1px solid var(--ring-hi); }
+  .stack img { position:absolute; inset:0; width:100%; height:100%; }
+  .stack img.cam { transition:opacity .15s; }
+  .camctl { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:11.5px; color:var(--ink2); white-space:nowrap; width:200px; }
+  .camctl input { min-width:0; }
+  .camctl input { flex:1; }
+  .gauge { position:relative; width:170px; height:170px; }
+  .gauge svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .gauge .val { position:absolute; inset:0; display:grid; place-items:center; text-align:center; }
+  .gauge .val b { display:block; font-size:30px; font-family:var(--mono); font-weight:700; }
+  .gauge .val span { font-size:11px; color:var(--ink2); letter-spacing:1.2px; }
+  .ring-fg { animation:ringfill 1.3s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes ringfill { from { stroke-dashoffset:326.7; } }
+  .verdict { font-size:34px; font-weight:800; letter-spacing:2px; }
+  .verdict.real { color:var(--real); text-shadow:0 0 24px rgba(0,168,136,.45); }
+  .verdict.fake { color:var(--fake); text-shadow:0 0 24px rgba(235,98,99,.45); }
+  .conf { color:var(--ink2); margin:4px 0 14px; }
+  .conf b { color:var(--ink); font-family:var(--mono); }
+  .scale { position:relative; height:10px; border-radius:5px;
+           background:linear-gradient(90deg, var(--real), #4a5568 50%, var(--fake)); opacity:.9; }
+  .scale i { position:absolute; top:-5px; width:4px; height:20px; margin-left:-2px; border-radius:2px;
+             background:#fff; box-shadow:0 0 10px #fff; }
+  .scale-l { display:flex; justify-content:space-between; font-size:11.5px; color:var(--ink2); margin-top:7px; }
+  .tag { font-family:var(--mono); font-size:11px; padding:3px 8px; border-radius:6px; border:1px solid var(--ring); color:var(--ink2); }
+
+  footer { margin-top:34px; padding-top:18px; border-top:1px solid var(--ring); color:var(--ink3);
+           font-size:12.5px; line-height:1.6; display:flex; gap:20px; justify-content:space-between; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">
+    <svg viewBox="0 0 32 32" fill="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs>
+      <g stroke="url(#lg)" stroke-width="1.4" opacity=".75"><path d="M6 8L16 6M6 8L16 16M6 24L16 16M6 24L16 26M16 6L26 16M16 16L26 16M16 26L26 16"/></g>
+      <g fill="url(#lg)"><circle cx="6" cy="8" r="3"/><circle cx="6" cy="24" r="3"/><circle cx="16" cy="6" r="2.6"/>
+      <circle cx="16" cy="16" r="2.6"/><circle cx="16" cy="26" r="2.6"/><circle cx="26" cy="16" r="3.6"/></g></svg>
+    <div><div class="name">Deepfake<b>Scan</b></div><small>ENISO · Génie Informatique Appliquée</small></div>
+  </a>
+  <nav class="tabs"><a href="/" class="on">Analyse d'image</a><a href="/network">Réseau &amp; entraînement</a></nav>
+  <div class="right"><span class="chip"><span class="dot"></span>modèle <b class="mono" style="color:var(--ink)">{{ model_name }}</b></span></div>
+</header>
+
+<main>
+  <div class="hero fadein">
+    <div>
+      <div class="kicker">Réseau de neurones convolutif · Celeb-DF v2</div>
+      <h1>Ce visage est-il<br><span class="gradtext">authentique ou généré&nbsp;?</span></h1>
+      <p class="lead">Déposez une photo : le visage est détecté avec OpenCV, analysé par un CNN entraîné sur
+        plus de 100&nbsp;000 visages réels et deepfakes, puis le système renvoie un score et montre, grâce à
+        Grad-CAM, les zones qui l'ont convaincu.</p>
+      <div class="steps">
+        <div class="step"><b>1</b>Détection du visage</div>
+        <div class="step"><b>2</b>CNN · 4 blocs convolutifs</div>
+        <div class="step"><b>3</b>Score + Grad-CAM</div>
+      </div>
+    </div>
+
+    <form class="panel upload" method="post" enctype="multipart/form-data" id="form">
+      <label class="drop" id="drop">
+        <input type="file" name="image" id="file" accept=".jpg,.jpeg,.png,.bmp,.webp" required>
+        <div class="ph">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/><path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/></svg>
+          <h3>Glissez une image ici</h3>
+          <p>ou cliquez pour parcourir · JPG, PNG, BMP, WEBP · 10 Mo max</p>
+        </div>
+        <img class="preview" id="preview" alt="">
+        <div class="scan"></div>
+      </label>
+      <div class="row">
+        <label class="chk"><input type="checkbox" name="is_crop"> L'image est déjà un visage recadré</label>
+        <button type="submit" class="primary go" id="go">Analyser l'image →</button>
+      </div>
+      <p class="hint">L'image est analysée localement et n'est pas conservée.</p>
+    </form>
+  </div>
+
+  {% if error %}
+  <div class="panel error fadein">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>
+    <div>{{ error }}</div>
+  </div>
+  {% endif %}
+
+  {% if result %}
+  <div class="results fadein" id="results">
+    <div class="panel">
+      <h3>Image analysée <span class="tag">{{ result.faces|length }} visage(s)</span></h3>
+      <img class="full" src="data:image/jpeg;base64,{{ result.annotated_b64 }}" alt="{{ filename }}">
+    </div>
+    <div class="panel">
+      <h3>Verdict du réseau</h3>
+      {% for f in result.faces %}
+      <div class="facecard">
+        <div>
+          <div class="stack">
+            <img src="data:image/jpeg;base64,{{ f.face_b64 }}" alt="visage">
+            <img class="cam" src="data:image/jpeg;base64,{{ f.gradcam_b64 }}" alt="Grad-CAM" style="opacity:.75">
+          </div>
+          <div class="camctl">Visage<input type="range" min="0" max="100" value="75" class="camslider">Grad-CAM</div>
+        </div>
+        <div class="gauge">
+          <svg viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="var(--grid)" stroke-width="10"/>
+            <circle class="ring-fg" cx="60" cy="60" r="52" fill="none" stroke-width="10" stroke-linecap="round"
+                    stroke="var(--{{ f.label }})" stroke-dasharray="326.7"
+                    style="stroke-dashoffset:{{ '%.1f' % (326.7 * (1 - f.score_fake)) }};filter:drop-shadow(0 0 6px var(--{{ f.label }}))"/>
+          </svg>
+          <div class="val"><div><b>{{ '%.0f' % (f.score_fake * 100) }}%</b><span>P(FAKE)</span></div></div>
+        </div>
+        <div>
+          <div class="verdict {{ f.label }}">{{ 'FAKE' if f.label == 'fake' else 'RÉEL' }}</div>
+          <div class="conf">Confiance du modèle : <b>{{ '%.1f' % (f.confidence * 100) }} %</b></div>
+          <div class="scale"><i style="left:{{ '%.1f' % (f.score_fake * 100) }}%"></i></div>
+          <div class="scale-l"><span>authentique</span><span>seuil 0,5</span><span>deepfake</span></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <footer>
+    <div>Ce système fournit une estimation algorithmique et ne constitue pas, à lui seul, une preuve définitive
+      de l'authenticité ou de la manipulation d'une image. Grad-CAM indique les régions ayant le plus influencé le score « fake ».</div>
+    <div>Projet ENISO 2026–2027 · <a href="/network">Voir le réseau et son entraînement →</a></div>
+  </footer>
+</main>
+
+<script>
+  const drop = document.getElementById("drop"), file = document.getElementById("file"), prev = document.getElementById("preview");
+  function show(f) { if (!f) return; prev.src = URL.createObjectURL(f); drop.classList.add("has"); }
+  file.addEventListener("change", () => show(file.files[0]));
+  ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) { file.files = e.dataTransfer.files; show(file.files[0]); } });
+  document.getElementById("form").addEventListener("submit", () => {
+    drop.classList.add("scanning");
+    const b = document.getElementById("go"); b.textContent = "Analyse en cours…"; b.disabled = true;
+  });
+  document.querySelectorAll(".camslider").forEach(s => s.addEventListener("input", () =>
+    s.closest("div").previousElementSibling.querySelector(".cam").style.opacity = s.value / 100));
+  const r = document.getElementById("results"); if (r) r.scrollIntoView({behavior: "smooth", block: "start"});
+</script>
+</body>
+</html>
